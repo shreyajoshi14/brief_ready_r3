@@ -41,16 +41,22 @@ function reconcile(items,reply,questions,round=1){
   return{items:out,changes};
 }
 function checkSuggestions(text,list,items){
-  const accepted=[];let rejected=0;
+  const accepted=[],rejectedItems=[];let rejected=0;
   for(const x of Array.isArray(list)?list:[]){
-    const ok=x&&typeof x.quote==='string'&&x.quote.trim()&&Number.isInteger(x.start)&&x.start>=0&&CATS.includes(x.category)&&text.slice(x.start,x.start+x.quote.length)===x.quote;
-    if(!ok){rejected++;continue}
+    let reason='';
+    if(!x||typeof x.quote!=='string'||!x.quote.trim())reason='Missing or empty quote';
+    else if(!Number.isInteger(x.start)||x.start<0)reason='Invalid character position';
+    else if(!CATS.includes(x.category))reason=`Unknown category (${x.category||'none'})`;
+    else if(text.slice(x.start,x.start+x.quote.length)!==x.quote)reason='Quote does not match word-for-word at stated position';
+    if(reason){rejected++;rejectedItems.push({quote:typeof x?.quote==='string'?x.quote:'',start:x?.start,category:x?.category||'',reason});continue}
     if([...items,...accepted].some(i=>i.f===x.category&&!i.src&&i.qt&&i.s<x.start+x.quote.length&&x.start<i.e))continue;
     accepted.push({id:`s${x.start}-${x.category}`,l:'S',f:x.category,qt:x.quote,s:x.start,e:x.start+x.quote.length,v:x.quote,t:'Suggested: '+x.category,...(['pages','features'].includes(x.category)&&{k:'deliv'})});
   }
-  return{accepted,rejected};
+  return{accepted,rejected,rejectedItems};
 }
-const confirm=(items,id)=>{const s=items.find(i=>i.id===id);return items.filter(i=>!((i.l==='U'||i.l==='M')&&field(i)===s.f)).map(i=>i===s?{...i,l:'C'}:i)};
+const confirm=(items,id)=>{const s=items.find(i=>i.id===id);if(!s)return items;return items.filter(i=>!((i.l==='U'||i.l==='M')&&field(i)===s.f)).map(i=>i===s?{...i,l:'C'}:i)};
+const confirmAll=items=>items.filter(i=>i.l==='S').reduce((acc,s)=>confirm(acc,s.id),items);
+const dismissAll=items=>items.filter(i=>i.l!=='S');
 function diff(a,b){
   const x=a.split('\n'),y=b.split('\n'),L=Array.from({length:x.length+1},()=>Array(y.length+1).fill(0));
   for(let i=x.length-1;i>=0;i--)for(let j=y.length-1;j>=0;j--)L[i][j]=x[i]===y[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
@@ -92,6 +98,6 @@ function docx(text){
   ['_rels/.rels',`<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="r1" Type="${ns}officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`],
   ['word/document.xml',`<w:document xmlns:w="${ns}wordprocessingml/2006/main"><w:body>${text.split('\n').map((l,i)=>`<w:p><w:r>${i?'':'<w:rPr><w:b/><w:sz w:val="32"/></w:rPr>'}<w:t xml:space="preserve">${x(l)}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`]]);
 }
-const api={reconcile,checkSuggestions,confirm,diff,merge,docx,asked,CATS};
+const api={reconcile,checkSuggestions,confirm,confirmAll,dismissAll,diff,merge,docx,asked,CATS};
 if(typeof module!=='undefined')module.exports=api;else root.BR3=api;
 })(typeof window!=='undefined'?window:globalThis);

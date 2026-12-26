@@ -22,10 +22,24 @@ test('free-text reply fills done and budget, and a later budget replaces it',()=
 });
 test('suggestions need the exact quote at the exact position',()=>{
   const t='Folks should be able to reserve a table.',q='reserve a table',s=t.indexOf(q);
-  const r=R.checkSuggestions(t,[{quote:q,start:s,category:'features'},{quote:q,start:s+1,category:'features'},{quote:'pay online',start:0,category:'features'}],[]);
-  assert.equal(r.accepted.length,1);assert.equal(r.rejected,2);assert.equal(r.accepted[0].l,'S');
+  const r=R.checkSuggestions(t,[{quote:q,start:s,category:'features'},{quote:q,start:s+1,category:'features'},{quote:'pay online',start:0,category:'features'},{quote:q,start:s,category:'invented'}],[]);
+  assert.equal(r.accepted.length,1);assert.equal(r.rejected,3);assert.equal(r.accepted[0].l,'S');
+  assert.equal(r.rejectedItems.length,3);
+  assert.match(r.rejectedItems[0].reason,/word-for-word/);
+  assert.match(r.rejectedItems[2].reason,/Unknown category/);
   assert.doesNotMatch(E.buildBrief(t,r.accepted),/Features: reserve/);
   assert.match(E.buildBrief(t,R.confirm(r.accepted,r.accepted[0].id)),/Features: reserve a table/);
+});
+test('confirmAll and dismissAll handle multiple suggestions',()=>{
+  const t='People should be able to reserve a table and pay at the counter.';
+  const r=R.checkSuggestions(t,[
+    {quote:'reserve a table',start:t.indexOf('reserve a table'),category:'features'},
+    {quote:'pay at the counter',start:t.indexOf('pay at the counter'),category:'scope'}
+  ],[]);
+  assert.equal(r.accepted.length,2);
+  const confirmed=R.confirmAll(r.accepted);
+  assert.ok(confirmed.every(i=>i.l==='C'));
+  assert.equal(R.dismissAll(r.accepted).length,0);
 });
 test('negated feature is not confirmed',()=>assert.ok(!E.analyze('We do not need a blog.').some(i=>i.v==='Blog')));
 test('diff and hand edits',()=>{

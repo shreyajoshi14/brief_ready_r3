@@ -75,9 +75,23 @@
 <div class="card"><h3 class="t">Client’s reply</h3>
 <textarea id="reply" aria-label="Client reply" placeholder="Paste what your client wrote back. For example: My budget is ₹40,000. I want 3 rounds of revision."></textarea>
 <div class="row"><button class="p" id="apply">Update brief from reply</button></div><div id="changes" role="status"></div></div>
-<div class="card"><h3 class="t">AI suggestions</h3>
-<p>Finds details the rules may have missed. Your request text is sent to Google Gemini.</p>
-<div class="row"><button id="ai">Suggest more findings</button></div><p id="aimsg" role="status"></p></div>
+<div class="card ai-box" id="ai-box">
+<div class="ai-head">
+<div>
+<p class="eyebrow">Optional AI pass</p>
+<h3 class="t">Evidence-checked language-model suggestions</h3>
+</div>
+<span class="ai-badge">Zero-invention guarantee</span>
+</div>
+<p class="ai-lead">An optional button asks a language model for extra findings that the rules miss—helpful when a client uses unusual phrasing (for example, <em>“people should be able to reserve a table”</em>) without losing the guarantee that nothing is invented.</p>
+<div class="ai-points">
+<div class="ai-pt"><b>1. Word-for-word check</b><span>A suggestion is accepted only if its quote appears word for word at the stated position in the request. Everything else is rejected.</span></div>
+<div class="ai-pt"><b>2. Suggested until confirmed</b><span>Accepted items are shown as <strong>Suggested</strong> and stay out of your draft brief until you confirm them.</span></div>
+</div>
+<div class="row"><button class="p" id="ai">Ask AI for extra findings</button><span class="ai-priv">No API key needed. Request text is sent only when you press this button.</span></div>
+<p id="aimsg" class="ai-status" role="status"></p>
+<div id="ai-results"></div>
+</div>
 <div class="card">
 <div class="tabs" role="tablist">
 <button role="tab" aria-selected="true" aria-controls="p-brief" data-tab="brief">Draft brief</button>

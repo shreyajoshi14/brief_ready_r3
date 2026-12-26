@@ -1,7 +1,8 @@
 /* Round 3 interface. Uses the globals defined in app.js. */
 (()=>{
 const KEYS=['brief','chk','qs'],STORE='briefready.v3';
-let id=null,text='',replies=[];
+const NAMES={pages:'Pages',features:'Features',timeline:'Deadline',budget:'Budget',platform:'Platform',design:'Design',resp:'Who provides content',goal:'Goal',audience:'Audience',host:'Hosting and domain',done:'Definition of done',revisions:'Revisions',support:'Support after launch',usability:'Usability',quality:'Quality',scope:'Scope'};
+let id=null,text='',replies=[],aiReport=null;
 const note=m=>$('#note').textContent=m;
 const same=(a,b)=>a.text===b.text&&KEYS.every(k=>a.edited[k]===b.edited[k]);
 const load=()=>{try{const d=JSON.parse(localStorage.getItem(STORE))||{};Object.keys(d).forEach(k=>{if(!d[k].versions.some(v=>v.text.trim()))delete d[k]});const seen={},auto=b=>b.versions[0].text.startsWith(b.name);
@@ -11,7 +12,16 @@ const load=()=>{try{const d=JSON.parse(localStorage.getItem(STORE))||{};Object.k
   Object.values(d).forEach(b=>b.versions=b.versions.filter((v,i,all)=>!i||!same(v,all[i-1])));return d}catch(_){return{}}};
 const persist=d=>{try{localStorage.setItem(STORE,JSON.stringify(d));return true}catch(_){note('Could not save: browser storage is blocked or full.');return false}};
 const vals=()=>Object.fromEntries(KEYS.map(k=>[k,$('#'+k).value]));
-const show=()=>{$('#orig').innerHTML=highlight(text,items);renderList();KEYS.forEach(renderDoc)};
+const renderAiBox=()=>{
+  const box=$('#ai-results');if(!box)return;
+  const sug=items.filter(i=>i.l==='S'),rej=aiReport?.rejected||0,rejList=aiReport?.rejectedItems||[];
+  if(!sug.length&&!rej){box.innerHTML='';return}
+  const bulk=sug.length>1?`<div class="ai-bulk"><button class="p" data-ai-all="ok">Confirm all</button><button data-ai-all="no">Dismiss all</button></div>`:'';
+  const listHtml=sug.length?`<div class="ai-items">${sug.map(s=>`<div class="ai-item"><div class="ai-item-body"><div class="ai-item-top"><span class="chip">Suggested</span><strong>${esc(NAMES[s.f]||s.f)}</strong><span class="ai-pos">chars ${s.s}–${s.e}</span></div><blockquote>“${esc(s.qt)}”</blockquote></div><div class="ai-item-act"><button class="p" data-ok="${s.id}">Confirm</button><button data-no="${s.id}">Dismiss</button></div></div>`).join('')}</div>`:'';
+  const rejHtml=rejList.length?`<details class="ai-rejected"><summary>${rejList.length} ${rejList.length===1?'item':'items'} rejected by quote check</summary><ul>${rejList.map(r=>`<li><b>${esc(NAMES[r.category]||r.category||'Unknown')}</b>${r.quote?` — “${esc(r.quote)}”`:''}: ${esc(r.reason)}</li>`).join('')}</ul></details>`:'';
+  box.innerHTML=`<div class="ai-sum"><div class="ai-counts"><span class="ai-ok">${sug.length} pending Suggested</span>${rej?`<span class="ai-rej">${rej} rejected (unverified)</span>`:''}</div>${bulk}</div>${listHtml}${rejHtml}`;
+};
+const show=()=>{$('#orig').innerHTML=highlight(text,items);renderList();renderAiBox();KEYS.forEach(renderDoc)};
 function list(){
   const d=load(),vs=d[id]?.versions||[];
   $('#saved').innerHTML='<option value="">'+(Object.keys(d).length?'Open a saved brief':'Nothing saved yet')+'</option>'+Object.entries(d).map(([k,b])=>`<option value="${k}"${k===id?' selected':''}>${esc(b.name)}</option>`).join('');
@@ -37,7 +47,7 @@ function save(why){
   b.versions.push({at:Date.now(),note:why,text,items,drafts,edited:vals(),replies});d[id]=b;
   if(persist(d)){list();note('Brief saved: '+name)}
 }
-window.onReviewed=()=>{id=null;text=$('#inp').value;replies=[];$('#name').value='';$('#reply').value='';$('#changes').textContent='';$('#diff').textContent='';note('');list()};
+window.onReviewed=()=>{id=null;text=$('#inp').value;replies=[];aiReport=null;$('#name').value='';$('#reply').value='';$('#changes').textContent='';$('#diff').textContent='';$('#aimsg').textContent='';renderAiBox();note('');list()};
 function rebuild(next){
   const cur=vals(),fresh={brief:buildBrief(text,next),chk:buildChk(next),qs:buildQs(next)};
   items=next;KEYS.forEach(k=>$('#'+k).value=BR3.merge(cur[k],drafts[k],fresh[k]));drafts=fresh;show();
@@ -45,7 +55,7 @@ function rebuild(next){
 $('#save').onclick=()=>save('saved');
 $('#saved').onchange=e=>{
   const k=e.target.value,b=load()[k];if(!b)return;const v=b.versions.at(-1);
-  id=k;({text,items,drafts,replies}=v);note('');$('#reply').value='';delete $('#del').dataset.sure;$('#del').textContent='Delete';filter='all';$('#inp').value=text;$('#name').value=b.name;
+  id=k;({text,items,drafts,replies}=v);aiReport=null;$('#aimsg').textContent='';note('');$('#reply').value='';delete $('#del').dataset.sure;$('#del').textContent='Delete';filter='all';$('#inp').value=text;$('#name').value=b.name;
   KEYS.forEach(n=>$('#'+n).value=v.edited[n]);show();list();$('#changes').textContent='';$('#diff').textContent='';
 };
 $('#del').onclick=e=>{
@@ -66,29 +76,34 @@ $('#apply').onclick=()=>{
   if(!res.changes.length)return $('#changes').innerHTML='<div class="chg warn"><b>Nothing was updated</b><p>We could not tell which question this answers. Please check the spelling, or write a full sentence.</p></div>';
   save('before reply');
   replies=[...replies,r];rebuild(res.items);save('reply '+replies.length);
-  const NAMES={pages:'Pages',features:'Features',timeline:'Deadline',budget:'Budget',platform:'Platform',design:'Design',resp:'Who provides content',goal:'Goal',audience:'Audience',host:'Hosting and domain',done:'Definition of done',revisions:'Revisions',support:'Support after launch',usability:'Usability',quality:'Quality',scope:'Scope'};
   $('#changes').innerHTML=`<h4>${res.changes.length} ${res.changes.length>1?'answers':'answer'} from the client</h4>`+res.changes.map(c=>{
     const open=c.to==='Still unclear',gone=c.to==='Removed';
     const tag=open?'Still needs an answer':gone?'Removed':['Open','Not listed'].includes(c.from)?'Added to brief':'Changed';
     const value=open?c.quote:gone?c.from:c.to;
     return `<div class="chg${open||gone?' warn':''}"><div><b>${esc(NAMES[c.field]||c.field)}</b><span>${tag}</span></div><p>${esc(value)}</p>${tag==='Changed'?`<small>Before: <s>${esc(c.from)}</s></small>`:''}${value===c.quote?'':`<small>Client wrote: “${esc(c.quote)}”</small>`}</div>`}).join('');
 };
-$('#list').addEventListener('click',e=>{
-  const ok=e.target.dataset.ok,no=e.target.dataset.no;
-  if(ok)rebuild(BR3.confirm(items,ok));if(no)rebuild(items.filter(i=>i.id!==no));
-});
+const handleAiAction=e=>{
+  const ok=e.target.dataset.ok,no=e.target.dataset.no,all=e.target.dataset.aiAll;
+  if(ok)rebuild(BR3.confirm(items,ok));
+  else if(no)rebuild(items.filter(i=>i.id!==no));
+  else if(all==='ok')rebuild(BR3.confirmAll(items));
+  else if(all==='no')rebuild(BR3.dismissAll(items));
+};
+$('#list').addEventListener('click',handleAiAction);
+$('#ai-results').addEventListener('click',handleAiAction);
 $('#ai').onclick=async()=>{
   const m=$('#aimsg'),sent=text;
-  if(!window.AI_URL)return m.textContent='AI suggestions are not set up on this site yet.';
-  m.textContent='Looking for more details…';$('#ai').disabled=true;
+  if(!window.AI_URL)return m.textContent='AI backend URL is not configured yet in config.js (see SETUP_AI.md). No customer API key is needed once deployed.';
+  m.textContent='Asking AI for extra findings and checking every quote word for word…';$('#ai').disabled=true;
   try{
     const r=await fetch(window.AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:sent}),signal:AbortSignal.timeout(60000)});
     if(!r.ok)throw Error(r.status===429?'the service is busy, try again shortly':'the service is unavailable');
     const out=await r.json();
     if(sent!==text)return m.textContent='The request changed, so these results were discarded.';
-    const{accepted,rejected}=BR3.checkSuggestions(sent,out,items);
+    const{accepted,rejected,rejectedItems}=BR3.checkSuggestions(sent,out,items);
+    aiReport={rejected,rejectedItems};
     items=[...items.filter(i=>!accepted.some(x=>x.id===i.id)),...accepted];filter='all';show();
-    m.textContent=`${accepted.length} suggested, ${rejected} rejected by the quote check. Confirm the ones that are right.`;
+    m.textContent=`${accepted.length} accepted as Suggested, ${rejected} rejected by the word-for-word quote check. Confirm the ones that are right.`;
   }catch(e){m.textContent='Suggestions failed: '+e.message+'. Your brief is unchanged.'}
   finally{$('#ai').disabled=false}
 };
